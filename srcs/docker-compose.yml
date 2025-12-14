@@ -1,0 +1,74 @@
+#  Redes: Define la red virtual interna que usarán todos tus contenedores.
+networks:
+  inception_network:
+    name: inception_network
+
+#  Servicios: Define cada contenedor.
+services:
+  mariadb:
+    build:
+      context: ./requirements/mariadb # Ruta al directorio que contiene el Dockerfile
+      dockerfile: Dockerfile
+   
+    user: root 
+    networks:
+      - inception_network
+    volumes:
+      # Mapea el volumen persistente al directorio de datos dentro del contenedor
+      - /home/iboiraza/data/mariadb:/var/lib/mysql
+
+    # Las variables serán sustituidas automáticamente por los valores de .env
+    env_file:
+      - .env
+    
+    container_name: mariadb
+    # Reinicia si falla, salvo que lo detengas manualmente.
+    restart: unless-stopped
+
+  wordpress:
+    build:
+      context: ./requirements/wordpress
+      dockerfile: Dockerfile
+
+    container_name: wordpress
+    networks:
+      - inception_network
+    volumes:
+      - /home/iboiraza/data/wordpress:/var/www/html
+
+    # Dependencias: Asegura que MariaDB inicie antes que WordPress
+    depends_on:
+      - mariadb
+
+    env_file:
+      - .env
+
+    # Puerto que expone PHP-FPM (solo accesible internamente)
+    expose:
+      - "9000"
+    restart: unless-stopped
+
+  nginx:
+    build:
+      context: ./requirements/nginx
+      dockerfile: Dockerfile
+
+    container_name: nginx
+    restart: unless-stopped
+
+    # Expone el puerto 443 (HTTPS) al puerto 443 del host
+    ports:
+      - "443:443"
+    networks:
+      - inception_network
+
+    # Nginx necesita leer los archivos HTML de WordPress.
+    # Mapeamos el mismo volumen de WordPress (wordpress_data) para que Nginx pueda acceder a ellos.
+    volumes:
+      - /home/iboiraza/data/wordpress:/var/www/html
+
+    depends_on:
+      - wordpress
+
+    env_file:
+      - .env
